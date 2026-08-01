@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BlastRadius - Incident Dashboard</title>
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+    <script src="https://unpkg.com/htmx.org@2.0.4/dist/ext/json-enc.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; }
+        .header { background: #1e293b; padding: 1rem 2rem; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 1.5rem; color: #38bdf8; }
+        .header h1 span { color: #f472b6; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 2rem; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+        .card { background: #1e293b; border-radius: 0.5rem; padding: 1.5rem; border: 1px solid #334155; }
+        .card h2 { font-size: 1rem; color: #94a3b8; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .card.full { grid-column: 1 / -1; }
+        .btn { background: #38bdf8; color: #0f172a; border: none; padding: 0.5rem 1rem; border-radius: 0.25rem; cursor: pointer; font-weight: 600; }
+        .btn:hover { background: #7dd3fc; }
+        .btn-sm { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
+        .btn-danger { background: #ef4444; }
+        .btn-danger:hover { background: #f87171; }
+        .btn-success { background: #22c55e; }
+        .btn-success:hover { background: #4ade80; }
+        input, select, textarea { background: #0f172a; border: 1px solid #334155; color: #e2e8f0; padding: 0.5rem; border-radius: 0.25rem; width: 100%; margin-bottom: 0.75rem; }
+        label { display: block; font-size: 0.75rem; color: #94a3b8; margin-bottom: 0.25rem; }
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; font-size: 0.75rem; color: #64748b; text-transform: uppercase; padding: 0.5rem; border-bottom: 1px solid #334155; }
+        td { padding: 0.5rem; border-bottom: 1px solid #1e293b; font-size: 0.875rem; }
+        .badge { display: inline-block; padding: 0.125rem 0.5rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+        .badge-OPEN { background: #ef4444; color: white; }
+        .badge-ACKNOWLEDGED { background: #f59e0b; color: white; }
+        .badge-RESOLVED { background: #22c55e; color: white; }
+        .badge-CRITICAL { background: #7c3aed; color: white; }
+        .badge-MAJOR { background: #ef4444; color: white; }
+        .badge-MINOR { background: #f59e0b; color: white; }
+        .badge-WARNING { background: #38bdf8; color: #0f172a; }
+        .tab-bar { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+        .tab { padding: 0.5rem 1rem; border-radius: 0.25rem; cursor: pointer; background: #334155; font-size: 0.875rem; }
+        .tab.active { background: #38bdf8; color: #0f172a; font-weight: 600; }
+        .timeline { max-height: 400px; overflow-y: auto; }
+        .timeline-item { padding: 0.75rem; border-left: 2px solid #334155; margin-left: 1rem; position: relative; }
+        .timeline-item::before { content: ''; width: 10px; height: 10px; background: #38bdf8; border-radius: 50%; position: absolute; left: -6px; top: 1rem; }
+        .timeline-item .time { font-size: 0.75rem; color: #64748b; }
+        .timeline-item .event-type { font-size: 0.75rem; color: #38bdf8; font-weight: 600; }
+        .flex { display: flex; gap: 1rem; }
+        .flex-1 { flex: 1; }
+        .mt-1 { margin-top: 1rem; }
+        .mb-1 { margin-bottom: 1rem; }
+        #token-display { font-size: 0.75rem; color: #22c55e; word-break: break-all; max-height: 60px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Blast<span>Radius</span> — Incident Command</h1>
+        <div>
+            <span id="auth-status" style="color: #ef4444; font-size: 0.875rem;">Not authenticated</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="grid">
+            <!-- Auth Card -->
+            <div class="card">
+                <h2>Authentication</h2>
+                <div class="flex">
+                    <div class="flex-1">
+                        <label>Username</label>
+                        <input id="login-user" value="admin" placeholder="Username">
+                        <label>Password</label>
+                        <input id="login-pass" type="password" value="admin123" placeholder="Password">
+                        <button class="btn" onclick="login()">Login</button>
+                        <button class="btn btn-sm" onclick="register()" style="margin-left:0.5rem;background:#334155;color:#e2e8f0;">Register</button>
+                    </div>
+                    <div class="flex-1">
+                        <label>Your Token</label>
+                        <div id="token-display">No token yet</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Actions Card -->
+            <div class="card">
+                <h2>Quick Actions</h2>
+                <div class="flex">
+                    <button class="btn btn-sm flex-1" onclick="simulateHeartbeat()">Send Heartbeat</button>
+                    <button class="btn btn-sm btn-danger flex-1" onclick="simulateFailure()">Simulate Failure</button>
+                    <button class="btn btn-sm flex-1" onclick="loadIncidents()" style="background:#334155;">Refresh Incidents</button>
+                </div>
+                <div id="action-result" style="margin-top:0.75rem;font-size:0.875rem;color:#94a3b8;"></div>
+            </div>
+
+            <!-- Services Card -->
+            <div class="card full">
+                <h2>Registered Services</h2>
+                <div class="flex mb-1">
+                    <input id="svc-name" placeholder="Service name" class="flex-1">
+                    <input id="svc-desc" placeholder="Description" class="flex-1">
+                    <input id="svc-owner" placeholder="Owner" class="flex-1">
+                    <button class="btn btn-sm" onclick="registerService()">Register</button>
+                </div>
+                <div id="services-list">Loading...</div>
+            </div>
+
+            <!-- Incidents Card -->
+            <div class="card full">
+                <h2>Incidents</h2>
+                <div id="incidents-list">Loading...</div>
+            </div>
+
+            <!-- Dependency Graph Card -->
+            <div class="card full">
+                <h2>Dependency Graph</h2>
+                <div class="flex mb-1">
+                    <input id="dep-source" placeholder="Source service ID" class="flex-1">
+                    <input id="dep-target" placeholder="Target service ID" class="flex-1">
+                    <select id="dep-type" class="flex-1">
+                        <option value="SYNC">SYNC</option>
+                        <option value="ASYNC">ASYNC</option>
+                        <option value="GRPC">gRPC</option>
+                        <option value="MESSAGING">Messaging</option>
+                    </select>
+                    <button class="btn btn-sm" onclick="addDependency()">Add Dependency</button>
+                </div>
+                <div id="blast-radius-section">
+                    <div class="flex mb-1">
+                        <input id="br-service-id" placeholder="Service ID for blast radius" class="flex-1">
+                        <input id="br-depth" placeholder="Depth (default 3)" class="flex-1" value="3">
+                        <button class="btn btn-sm" onclick="computeBlastRadius()">Compute Blast Radius</button>
+                    </div>
+                    <div id="blast-radius-result"></div>
+                </div>
+            </div>
+
+            <!-- Timeline / War Room Card -->
+            <div class="card full">
+                <h2>War Room — Timeline</h2>
+                <div class="flex mb-1">
+                    <input id="timeline-incident" placeholder="Incident ID" class="flex-1">
+                    <button class="btn btn-sm" onclick="loadTimeline()">View Timeline</button>
+                </div>
+                <div id="timeline-result" class="timeline"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = '/api';
+        let token = localStorage.getItem('token');
+        let currentUser = null;
+
+        // Check if we have a stored token
+        if (token) {
+            document.getElementById('token-display').textContent = token.substring(0, 50) + '...';
+            document.getElementById('auth-status').textContent = 'Authenticated';
+            document.getElementById('auth-status').style.color = '#22c55e';
+        }
+
+        async function apiCall(method, path, body) {
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+            const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+            if (res.status === 401) {
+                token = null;
+                localStorage.removeItem('token');
+                document.getElementById('auth-status').textContent = 'Not authenticated';
+                document.getElementById('auth-status').style.color = '#ef4444';
+            }
+            return res.json();
+        }
+
+        async function login() {
+            const data = await apiCall('POST', '/auth/login', {
+                username: document.getElementById('login-user').value,
+                password: document.getElementById('login-pass').value
+            });
+            if (data.token) {
+                token = data.token;
+                localStorage.setItem('token', data.token);
+                document.getElementById('token-display').textContent = data.token.substring(0, 50) + '...';
+                document.getElementById('auth-status').textContent = 'Logged in as ' + data.username;
+                document.getElementById('auth-status').style.color = '#22c55e';
+                document.getElementById('action-result').textContent = 'Login successful';
+                loadServices();
+                loadIncidents();
+            } else {
+                document.getElementById('action-result').textContent = 'Login failed: ' + data.message;
+            }
+        }
+
+        async function register() {
+            const data = await apiCall('POST', '/auth/register', {
+                username: document.getElementById('login-user').value,
+                password: document.getElementById('login-pass').value,
+                email: document.getElementById('login-user').value + '@test.com',
+                role: 'ADMIN'
+            });
+            document.getElementById('action-result').textContent = data.token ? 'Registered & logged in' : ('Register failed: ' + data.message);
+            if (data.token) {
+                token = data.token;
+                localStorage.setItem('token', data.token);
+                document.getElementById('token-display').textContent = data.token.substring(0, 50) + '...';
+                document.getElementById('auth-status').textContent = 'Logged in as ' + data.username;
+                document.getElementById('auth-status').style.color = '#22c55e';
+            }
+        }
+
+        async function registerService() {
+            const data = await apiCall('POST', '/services', {
+                name: document.getElementById('svc-name').value,
+                description: document.getElementById('svc-desc').value,
+                owner: document.getElementById('svc-owner').value
+            });
+            document.getElementById('action-result').textContent = data.name ? 'Service registered: ' + data.name : 'Failed';
+            loadServices();
+        }
+
+        async function loadServices() {
+            const data = await apiCall('GET', '/services');
+            const list = document.getElementById('services-list');
+            if (!data || data.length === 0) {
+                list.innerHTML = '<p style="color:#64748b;">No services registered yet. Register one above.</p>';
+                return;
+            }
+            list.innerHTML = '<table><tr><th>ID</th><th>Name</th><th>Description</th><th>Owner</th><th>Status</th></tr>' +
+                data.map(s => `<tr><td>${s.id}</td><td>${s.name}</td><td>${s.description || ''}</td><td>${s.owner || ''}</td><td><span class="badge badge-${s.status}">${s.status}</span></td></tr>`).join('') +
+                '</table>';
+        }
+
+        async function loadIncidents() {
+            const data = await apiCall('GET', '/incidents');
+            const list = document.getElementById('incidents-list');
+            if (!data || data.length === 0) {
+                list.innerHTML = '<p style="color:#64748b;">No incidents. Create one by simulating a failure.</p>';
+                return;
+            }
+            list.innerHTML = '<table><tr><th>ID</th><th>Title</th><th>Service</th><th>Severity</th><th>Status</th><th>Actions</th></tr>' +
+                data.map(i => `<tr>
+                    <td>${i.id}</td>
+                    <td>${i.title}</td>
+                    <td>${i.affectedServiceName || i.affectedService || ''}</td>
+                    <td><span class="badge badge-${['','CRITICAL','MAJOR','MINOR','WARNING'][i.severity] || 'MINOR'}">${['','CRITICAL','MAJOR','MINOR','WARNING'][i.severity] || 'MINOR'}</span></td>
+                    <td><span class="badge badge-${i.status}">${i.status}</span></td>
+                    <td>
+                        ${i.status === 'OPEN' ? `<button class="btn btn-sm btn-success" onclick="ackIncident(${i.id})">Ack</button>` : ''}
+                        ${i.status !== 'RESOLVED' ? `<button class="btn btn-sm" onclick="resolveIncident(${i.id})" style="background:#22c55e;">Resolve</button>` : ''}
+                        <button class="btn btn-sm" onclick="showTimeline(${i.id})" style="background:#334155;">Timeline</button>
+                    </td>
+                </tr>`).join('') + '</table>';
+        }
+
+        async function simulateHeartbeat() {
+            const data = await apiCall('POST', '/telemetry/heartbeat', {
+                serviceName: 'demo-service',
+                responseTimeMs: Math.floor(Math.random() * 500) + 50,
+                statusCode: 200,
+                cpuUsage: Math.random() * 0.5,
+                memoryUsage: Math.random() * 0.6,
+                timestamp: Date.now()
+            });
+            document.getElementById('action-result').textContent = 'Heartbeat sent: ' + JSON.stringify(data);
+        }
+
+        async function simulateFailure() {
+            // 1. Send bad heartbeat
+            const hb = await apiCall('POST', '/telemetry/heartbeat', {
+                serviceName: 'payment-service',
+                responseTimeMs: 3000,
+                statusCode: 500,
+                cpuUsage: 0.95,
+                memoryUsage: 0.98,
+                timestamp: Date.now()
+            });
+            document.getElementById('action-result').textContent = 'Failure heartbeat sent. Checking anomalies...';
+
+            // 2. Check anomaly
+            const anomaly = await apiCall('POST', '/anomalies/check', {
+                serviceName: 'payment-service',
+                responseTimeMs: 3000,
+                statusCode: 500,
+                cpuUsage: 0.95,
+                memoryUsage: 0.98,
+                timestamp: Date.now()
+            });
+
+            if (anomaly.anomalous) {
+                document.getElementById('action-result').textContent = 'Anomaly detected! Creating incident...';
+
+                // 3. Create incident
+                const incident = await apiCall('POST', '/incidents', {
+                    title: 'Payment Service Failure',
+                    description: 'High response time and error rate detected on payment-service.\nReasons: ' + (anomaly.reasons || []).join(', '),
+                    severity: 2,
+                    affectedService: '1', // Will be updated after we register a service
+                    correlationKey: 'payment-failure-' + Date.now(),
+                    computeBlastRadius: false
+                });
+
+                if (incident.id) {
+                    document.getElementById('action-result').textContent = 'Incident #' + incident.id + ' created! Severity: ' + incident.severity;
+
+                    // 4. Add to timeline
+                    await apiCall('POST', '/war-room/events', {
+                        incidentId: incident.id,
+                        eventType: 'INCIDENT_CREATED',
+                        message: 'Incident created: ' + incident.title,
+                        actor: 'system'
+                    });
+
+                    loadIncidents();
+                }
+            }
+        }
+
+        async function ackIncident(id) {
+            await apiCall('POST', '/incidents/' + id + '/acknowledge');
+            await apiCall('POST', '/war-room/events', { incidentId: id, eventType: 'ACKNOWLEDGED', message: 'Incident acknowledged by operator', actor: 'operator' });
+            loadIncidents();
+            document.getElementById('action-result').textContent = 'Incident #' + id + ' acknowledged';
+        }
+
+        async function resolveIncident(id) {
+            await apiCall('POST', '/incidents/' + id + '/resolve');
+            await apiCall('POST', '/war-room/events', { incidentId: id, eventType: 'RESOLVED', message: 'Incident resolved', actor: 'operator' });
+            loadIncidents();
+            document.getElementById('action-result').textContent = 'Incident #' + id + ' resolved';
+        }
+
+        async function addDependency() {
+            const data = await apiCall('POST', '/dependencies', {
+                sourceServiceId: parseInt(document.getElementById('dep-source').value),
+                targetServiceId: parseInt(document.getElementById('dep-target').value),
+                type: document.getElementById('dep-type').value
+            });
+            document.getElementById('action-result').textContent = data.id ? 'Dependency added' : 'Failed';
+        }
+
+        async function computeBlastRadius() {
+            const id = document.getElementById('br-service-id').value;
+            const depth = document.getElementById('br-depth').value || 3;
+            const data = await apiCall('GET', `/blast-radius/${id}?depth=${depth}`);
+            const div = document.getElementById('blast-radius-result');
+            if (data && data.affectedServices) {
+                div.innerHTML = `<p style="color:#38bdf8;font-weight:600;">${data.totalAffected} affected services downstream of <strong>${data.sourceServiceName}</strong>:</p>
+                    <table><tr><th>ID</th><th>Name</th><th>Depth</th><th>Status</th></tr>
+                    ${data.affectedServices.map(s => `<tr><td>${s.id}</td><td>${s.name}</td><td>${s.depth}</td><td>${s.status}</td></tr>`).join('')}
+                    </table>`;
+            } else {
+                div.innerHTML = '<p style="color:#ef4444;">No blast radius data returned</p>';
+            }
+        }
+
+        async function loadTimeline() {
+            const id = document.getElementById('timeline-incident').value;
+            showTimeline(id);
+        }
+
+        async function showTimeline(id) {
+            const data = await apiCall('GET', `/war-room/${id}/timeline`);
+            const div = document.getElementById('timeline-result');
+            if (!data || data.length === 0) {
+                div.innerHTML = '<p style="color:#64748b;">No timeline events for this incident.</p>';
+                return;
+            }
+            div.innerHTML = data.map(e => `
+                <div class="timeline-item">
+                    <div class="event-type">${e.eventType}</div>
+                    <div>${e.message}</div>
+                    <div class="time">by ${e.actor} at ${new Date(e.createdAt).toLocaleTimeString()}</div>
+                </div>
+            `).join('');
+        }
+
+        // Auto-load on page load
+        loadServices();
+        loadIncidents();
+    </script>
+</body>
+</html>

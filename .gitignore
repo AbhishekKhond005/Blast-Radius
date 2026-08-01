@@ -1,0 +1,39 @@
+# Java
+*.class
+*.jar
+*.war
+target/
+build/
+
+# Maven
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+*.sublime-*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+
+# Logs
+*.log
+logs/
+
+# Env
+.env
+*.env.local
+
+# Node
+node_modules/
+frontend/build/
+frontend/dist/

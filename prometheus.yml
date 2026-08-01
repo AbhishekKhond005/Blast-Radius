@@ -1,0 +1,81 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'api-gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['api-gateway:8080']
+        labels:
+          service: 'api-gateway'
+
+  - job_name: 'auth-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['auth-service:8081']
+        labels:
+          service: 'auth-service'
+
+  - job_name: 'service-registry'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['service-registry:8082']
+        labels:
+          service: 'service-registry'
+
+  - job_name: 'telemetry-ingestion'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['telemetry-ingestion:8083']
+        labels:
+          service: 'telemetry-ingestion'
+
+  - job_name: 'anomaly-detection'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['anomaly-detection:8084']
+        labels:
+          service: 'anomaly-detection'
+
+  - job_name: 'incident-orchestration'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['incident-orchestration:8085']
+        labels:
+          service: 'incident-orchestration'
+
+  - job_name: 'escalation-notification'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['escalation-notification:8086']
+        labels:
+          service: 'escalation-notification'
+
+  - job_name: 'war-room'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['war-room:8087']
+        labels:
+          service: 'war-room'
+
+  - job_name: 'runbook-automation'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['runbook-automation:8088']
+        labels:
+          service: 'runbook-automation'
+
+  - job_name: 'postmortem'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['postmortem:8089']
+        labels:
+          service: 'postmortem'
+
+  - job_name: 'chaos-demo-generator'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['chaos-demo-generator:8090']
+        labels:
+          service: 'chaos-demo-generator'

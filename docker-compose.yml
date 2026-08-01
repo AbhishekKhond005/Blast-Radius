@@ -1,0 +1,457 @@
+# BlastRadius - Docker Compose (Phase 2: Event-Driven + Real-Time)
+# Usage: docker compose up -d --build
+
+x-postgres-env: &postgres-env
+  POSTGRES_USER: blastradius
+  POSTGRES_PASSWORD: blastradius
+  POSTGRES_DB: blastradius_db
+
+services:
+  # ===================== INFRASTRUCTURE =====================
+  postgres-auth:
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: blastradius_auth
+    volumes:
+      - pg-auth:/var/lib/postgresql/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blastradius -d blastradius_auth"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-service-registry:
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: blastradius_registry
+    volumes:
+      - pg-registry:/var/lib/postgresql/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blastradius -d blastradius_registry"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-incident:
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: blastradius_incidents
+    volumes:
+      - pg-incident:/var/lib/postgresql/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blastradius -d blastradius_incidents"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-war-room:
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: blastradius_warroom
+    volumes:
+      - pg-warroom:/var/lib/postgresql/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blastradius -d blastradius_warroom"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-runbook:
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: blastradius_runbook
+    volumes:
+      - pg-runbook:/var/lib/postgresql/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blastradius -d blastradius_runbook"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-postmortem:
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: blastradius_postmortem
+    volumes:
+      - pg-postmortem:/var/lib/postgresql/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blastradius -d blastradius_postmortem"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  postgres-sla:
+    image: postgres:16-alpine
+    environment:
+      <<: *postgres-env
+      POSTGRES_DB: blastradius_sla
+    volumes:
+      - pg-sla:/var/lib/postgresql/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blastradius -d blastradius_sla"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    networks:
+      - blastradius-net
+
+  neo4j:
+    image: neo4j:5-community
+    ports:
+      - "7687:7687"
+      - "7474:7474"
+    environment:
+      NEO4J_AUTH: neo4j/blastradius
+      NEO4J_dbms_memory_pagecache_size: 128M
+      NEO4J_dbms_memory_heap_initial__size: 256M
+      NEO4J_dbms_memory_heap_max__size: 512M
+    volumes:
+      - neo4j-data:/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  kafka:
+    image: apache/kafka:4.0.0
+    ports:
+      - "9092:9092"
+    environment:
+      PATH: /opt/kafka/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: blastradius-kafka-cluster
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - blastradius-net
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  kafka-init:
+    image: apache/kafka:4.0.0
+    networks:
+      - blastradius-net
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      "
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic metrics.raw --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic signal.detected --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic incident.created --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic incident.updated --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic incident.resolved --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic notification.send --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic war-room.event --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic runbook.trigger --partitions 3 --replication-factor 1
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic postmortem.generate --partitions 3 --replication-factor 1
+      echo 'All topics created'
+      "
+
+  # ===================== MICROSERVICES =====================
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    networks:
+      - blastradius-net
+    depends_on:
+      - auth-service
+      - service-registry
+      - telemetry-ingestion
+      - anomaly-detection
+      - incident-orchestration
+      - escalation-notification
+      - war-room
+      - sla-error-budget
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    ports:
+      - "8081:8081"
+    networks:
+      - blastradius-net
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+
+  service-registry:
+    build:
+      context: .
+      dockerfile: services/service-registry/Dockerfile
+    ports:
+      - "8082:8082"
+    networks:
+      - blastradius-net
+    depends_on:
+      postgres-service-registry:
+        condition: service_healthy
+      neo4j:
+        condition: service_started
+
+  telemetry-ingestion:
+    build:
+      context: .
+      dockerfile: services/telemetry-ingestion/Dockerfile
+    ports:
+      - "8083:8083"
+    networks:
+      - blastradius-net
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  anomaly-detection:
+    build:
+      context: .
+      dockerfile: services/anomaly-detection/Dockerfile
+    ports:
+      - "8084:8084"
+    networks:
+      - blastradius-net
+    depends_on:
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  incident-orchestration:
+    build:
+      context: .
+      dockerfile: services/incident-orchestration/Dockerfile
+    ports:
+      - "8085:8085"
+    networks:
+      - blastradius-net
+    depends_on:
+      postgres-incident:
+        condition: service_healthy
+      service-registry:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+
+  escalation-notification:
+    build:
+      context: .
+      dockerfile: services/escalation-notification/Dockerfile
+    ports:
+      - "8086:8086"
+    networks:
+      - blastradius-net
+    depends_on:
+      mailhog:
+        condition: service_started
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  war-room:
+    build:
+      context: .
+      dockerfile: services/war-room/Dockerfile
+    ports:
+      - "8087:8087"
+    networks:
+      - blastradius-net
+    depends_on:
+      postgres-war-room:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  runbook-automation:
+    build:
+      context: .
+      dockerfile: services/runbook-automation/Dockerfile
+    ports:
+      - "8088:8088"
+    networks:
+      - blastradius-net
+    depends_on:
+      postgres-runbook:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  chaos-demo-generator:
+    build:
+      context: .
+      dockerfile: services/chaos-demo-generator/Dockerfile
+    ports:
+      - "8090:8090"
+    networks:
+      - blastradius-net
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  postmortem:
+    build:
+      context: .
+      dockerfile: services/postmortem/Dockerfile
+    ports:
+      - "8089:8089"
+    networks:
+      - blastradius-net
+    depends_on:
+      postgres-postmortem:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  sla-error-budget:
+    build:
+      context: .
+      dockerfile: services/sla-error-budget/Dockerfile
+    ports:
+      - "8091:8091"
+    networks:
+      - blastradius-net
+    depends_on:
+      postgres-sla:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks:
+      - blastradius-net
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    depends_on:
+      - api-gateway
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=
+    volumes:
+      - grafana-data:/var/lib/grafana
+    networks:
+      - blastradius-net
+    depends_on:
+      - prometheus
+
+  api-gateway-2:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    ports:
+      - "8080"
+    networks:
+      - blastradius-net
+    depends_on:
+      - auth-service
+      - service-registry
+      - telemetry-ingestion
+      - anomaly-detection
+      - incident-orchestration
+      - escalation-notification
+      - war-room
+      - sla-error-budget
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./frontend:/usr/share/nginx/html:ro
+    networks:
+      - blastradius-net
+    depends_on:
+      - api-gateway
+      - api-gateway-2
+
+volumes:
+  pg-auth:
+  pg-registry:
+  pg-incident:
+  pg-warroom:
+  pg-runbook:
+  pg-postmortem:
+  pg-sla:
+  neo4j-data:
+  grafana-data:
+  redis-data:
+  kafka-data:
+
+networks:
+  blastradius-net:
+    driver: bridge

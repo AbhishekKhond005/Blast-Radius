@@ -1,0 +1,58 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      routes:
+        - id: auth-service
+          uri: http://auth-service:8081
+          predicates:
+            - Path=/api/auth/**
+        - id: service-registry-services
+          uri: http://service-registry:8082
+          predicates:
+            - Path=/api/services/**
+        - id: service-registry-dependencies
+          uri: http://service-registry:8082
+          predicates:
+            - Path=/api/dependencies/**
+        - id: service-registry-blast-radius
+          uri: http://service-registry:8082
+          predicates:
+            - Path=/api/blast-radius/**
+        - id: telemetry-ingestion
+          uri: http://telemetry-ingestion:8083
+          predicates:
+            - Path=/api/telemetry/**
+        - id: anomaly-detection
+          uri: http://anomaly-detection:8084
+          predicates:
+            - Path=/api/anomalies/**
+        - id: incident-orchestration
+          uri: http://incident-orchestration:8085
+          predicates:
+            - Path=/api/incidents/**
+        - id: notification-service
+          uri: http://escalation-notification:8086
+          predicates:
+            - Path=/api/notifications/**
+        - id: war-room
+          uri: http://war-room:8087
+          predicates:
+            - Path=/api/war-room/**
+        - id: sla-error-budget
+          uri: http://sla-error-budget:8091
+          predicates:
+            - Path=/api/sla/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
